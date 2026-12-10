@@ -32,6 +32,7 @@ from tomlkit._types import _CustomInt
 from tomlkit._types import _CustomList
 from tomlkit._utils import CONTROL_CHARS
 from tomlkit._utils import escape_string
+from tomlkit._utils import plain_str
 from tomlkit._utils import validate_comment
 from tomlkit.exceptions import ConvertError
 from tomlkit.exceptions import InvalidStringError
@@ -234,9 +235,11 @@ def item(value: Any, _parent: Item | None = None, _sort_keys: bool = False) -> I
     if isinstance(value, bool):
         return Bool(value, Trivia())
     elif isinstance(value, int):
-        return Integer(value, Trivia(), str(value))
+        # int.__repr__/float.__repr__ write the number itself; str(value) would
+        # take an overridden __str__ (an enum.IntEnum member below Python 3.11)
+        return Integer(value, Trivia(), int.__repr__(value))
     elif isinstance(value, float):
-        return Float(value, Trivia(), str(value))
+        return Float(value, Trivia(), float.__repr__(value))
     elif isinstance(value, dict):
         table_constructor = (
             InlineTable if isinstance(_parent, (Array, InlineTable)) else Table
@@ -307,7 +310,9 @@ def item(value: Any, _parent: Item | None = None, _sort_keys: bool = False) -> I
             fold=value.fold,
         )
     elif isinstance(value, date):
-        return Date(value.year, value.month, value.day, Trivia(), value.isoformat())
+        # date.isoformat() rather than value.isoformat(): a subclass may
+        # override it, and the other branches already format the fields
+        return Date(value.year, value.month, value.day, Trivia(), date.isoformat(value))
     elif isinstance(value, time):
         return Time(
             value.hour,
@@ -595,9 +600,11 @@ class SingleKey(Key):
             sep = " = "
 
         self.sep = sep
-        self.key = k
+        self.key = plain_str(k)
         if original is None:
-            key_str = escape_string(k) if t == KeyType.Basic else k
+            # A bare or literal key is written verbatim, so unbox it; a basic
+            # key goes through escape_string(), which unboxes already.
+            key_str = escape_string(k) if t == KeyType.Basic else plain_str(k)
             original = f"{t.value}{key_str}{t.value}"
 
         self._original = original
@@ -680,6 +687,7 @@ class Item:
     def comment(self, comment: str) -> Item:
         """Attach a comment to this item"""
         validate_comment(comment)
+        comment = plain_str(comment)
         if not comment.strip().startswith("#"):
             comment = "# " + comment
 
@@ -1752,7 +1760,9 @@ class Array(Item, _CustomList):  # type: ignore[type-arg]
         if comment:
             indent = " " if items else ""
             new_values.append(
-                Comment(Trivia(indent=indent, comment=f"# {comment}", trail=""))
+                Comment(
+                    Trivia(indent=indent, comment=f"# {plain_str(comment)}", trail="")
+                )
             )
         list.extend(self, data_values)
         if len(self._value) > 0:
@@ -2496,7 +2506,7 @@ class String(str, Item):
     def from_raw(
         cls, value: str, type_: StringType = StringType.SLB, escape: bool = True
     ) -> String:
-        value = decode(value)
+        value = plain_str(decode(value))
 
         invalid = type_.invalid_sequences
         # collapse CRLF line endings so only a lone CR trips the CR check

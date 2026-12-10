@@ -12,6 +12,7 @@ from typing import Any
 from typing import TypeVar
 
 from tomlkit._utils import parse_rfc3339
+from tomlkit._utils import plain_str
 from tomlkit._utils import validate_comment
 from tomlkit.container import Container
 from tomlkit.exceptions import UnexpectedCharError
@@ -142,7 +143,7 @@ def integer(raw: str | int) -> Integer:
     if isinstance(raw, str):
         if not _INTEGER_RE.fullmatch(raw):
             raise ValueError(f"Invalid TOML integer: {raw!r}")
-        return Integer(int(raw, 0), Trivia(), raw)
+        return Integer(int(raw, 0), Trivia(), plain_str(raw))
     return item(int(raw))
 
 

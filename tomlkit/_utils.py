@@ -141,18 +141,25 @@ def _escape_match(match: re.Match[str]) -> str:
     return _compact_escapes.get(seq) or _unicode_escape(seq)
 
 
+def plain_str(s: str) -> str:
+    """Return the characters of ``s`` as a plain ``str``.
+
+    Writing a ``str`` subclass (an ``enum.StrEnum`` member, a custom wrapper)
+    with ``str(s)`` or f-string interpolation dispatches to its ``__str__`` or
+    ``__format__``, which may render something other than the characters the
+    value holds. ``str.__str__`` unboxes without invoking the subclass
+    implementation.
+    """
+    return str.__str__(s)
+
+
 def escape_string(s: str, escape_sequences: Collection[str] = _basic_escapes) -> str:
     s = decode(s)
 
     found_sequences = [seq for seq in escape_sequences if seq in s]
     if not found_sequences:
         # always return a plain str, also for str subclasses such as String
-        # NOTE: calling `str(s)` here would dispatch to an overridden
-        # `__str__` on a str subclass (e.g. `enum.StrEnum` or a custom
-        # wrapper) and serialize that representation instead of the
-        # underlying characters. `str.__str__` unboxes to a plain `str`
-        # without invoking the subclass implementation.
-        return str.__str__(s)
+        return plain_str(s)
 
     # Replace every sequence in a single left-to-right pass. Longer sequences
     # come first so that '"""' is matched as a whole.
