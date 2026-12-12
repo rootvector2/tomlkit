@@ -90,6 +90,12 @@ _CTRL_MULTI = frozenset(
 _MULTI_LITERAL_STOP = _CTRL_MULTI | {"'", "\r"}  # literal: closing quote or CR
 _MULTI_BASIC_STOP = _CTRL_MULTI | {'"', "\\", "\r"}  # basic: quote, escape or CR
 
+# A carriage return is a line ending only as part of a CRLF pair. The runs of
+# whitespace and newlines that arrays, inline tables and the line-ending
+# backslash of a multiline string swallow are consumed in bulk, so the pair is
+# checked on the consumed run instead of per character.
+_LONE_CR = re.compile("\r(?!\n)")
+
 
 class Parser:
     """
@@ -175,6 +181,15 @@ class Parser:
         Creates a generic "parse error" at the current position.
         """
         return self._src.parse_error(exception, *args, **kwargs)
+
+    def _check_line_endings(self, run: str, type: str) -> None:
+        """Rejects a bare carriage return in a consumed whitespace run.
+
+        The run stops at the first character that is not whitespace, so a CR
+        at its end has no line feed after it either.
+        """
+        if _LONE_CR.search(run):
+            raise self.parse_error(InvalidControlChar, CTRL_M, type)
 
     def parse(self) -> TOMLDocument:
         body = TOMLDocument(True)
@@ -642,6 +657,7 @@ class Parser:
             mark = self._idx
             self.consume(" \t\n\r")
             indent = self._src[mark : self._idx]
+            self._check_line_endings(indent, "documents")
             newline = _NL & set(indent)
             if newline:
                 elems.append(Whitespace(indent))
@@ -710,6 +726,7 @@ class Parser:
                 mark = self._idx
                 self.consume(" \t\n\r")
                 raw = self._src[mark : self._idx]
+                self._check_line_endings(raw, "documents")
                 if raw:
                     elems.add(Whitespace(raw))
 
@@ -833,6 +850,8 @@ class Parser:
                 # (middle of string)
                 self.inc(exception=UnexpectedEofError)
                 continue
+
+            self._check_line_endings(tmp, "strings")
 
             # the escape followed by whitespace must have a newline
             # before any other chars

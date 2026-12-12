@@ -181,6 +181,40 @@ def test_comment_body_round_trips() -> None:
             assert Parser(content).parse().as_string() == content
 
 
+def test_bare_cr_rejected_in_whitespace_runs() -> None:
+    # A CR is a line ending only in a CRLF pair, but arrays, inline tables and
+    # the line-ending backslash of a multiline basic string consume a run of
+    # whitespace and newlines in bulk, which let a lone CR through as if it
+    # were ordinary whitespace.
+    for content in (
+        "a = [1,\r2]",
+        "a = [1\r]",
+        "a = [\r1]",
+        "a = [1,\r\r\n2]",
+        "a = [[1\r]]",
+        "a = {b = 1,\rc = 2}",
+        "a = {\rb = 1}",
+        "a = {b = [1\r]}",
+        'a = """x\\\n\rz"""',
+        'a = """x\\\r \nz"""',
+        'a = """x\\\r\r\nz"""',
+    ):
+        with pytest.raises(InvalidControlChar):
+            Parser(content).parse()
+
+
+def test_crlf_still_allowed_in_whitespace_runs() -> None:
+    for content in (
+        "a = [1,\r\n2]",
+        "a = [\r\n1,\r\n]",
+        "a = {b = 1,\r\nc = 2}",
+        'a = """x\\\r\nz"""',
+        'a = """x\\\n\r\nz"""',
+        'a = """x\\  \t\r\n  z"""',
+    ):
+        assert Parser(content).parse().as_string() == content
+
+
 def test_comment_still_rejects_control_chars() -> None:
     # The bulk scan must stop at the control chars that are invalid in a
     # comment, so they are still rejected at their own position.
