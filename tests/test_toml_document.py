@@ -1861,6 +1861,40 @@ name = "Nail"
     }
 
 
+def test_add_to_array_of_tables_element_without_ending_newline() -> None:
+    # The header line of an array-of-tables element carries no newline when the
+    # document ends with it, so a key added to that element continued the header
+    # line and the document could not be read back.
+    doc = parse("[[a]]")
+    doc["a"][0]["x"] = 1
+
+    assert doc.as_string() == "[[a]]\nx = 1\n"
+    assert parse(doc.as_string()) == doc
+
+    doc = parse("[[a]]")
+    doc["a"][0]["sub"] = {"y": 1}
+
+    assert doc.as_string() == "[[a]]\n[a.sub]\ny = 1\n"
+    assert parse(doc.as_string()) == doc
+
+    doc = parse("[[a]]")
+    doc["a"][0]["sub"] = [{"y": 1}]
+
+    assert doc.as_string() == "[[a]]\n[[a.sub]]\ny = 1\n"
+    assert parse(doc.as_string()) == doc
+
+    # The same for a later element of the array.
+    doc = parse("[[a]]\nx = 1\n[[a]]")
+    doc["a"][1]["y"] = 2
+
+    assert doc.as_string() == "[[a]]\nx = 1\n[[a]]\ny = 2\n"
+    assert parse(doc.as_string()) == doc
+
+    # An element that holds nothing renders as it was parsed, so a document
+    # without an ending newline still round-trips byte for byte.
+    assert parse("[[a]]").as_string() == "[[a]]"
+
+
 def test_add_key_after_dotted_inline_table_without_ending_newline() -> None:
     content = "[x]\na.b = {}"
     doc = parse(content)

@@ -790,6 +790,9 @@ class Container(_CustomDict):  # type: ignore[type-arg]
         _key = prefix or ""
         open_, close = "[[", "]]"
 
+        newline_in_table_trivia = (
+            "\n" if "\n" not in table.trivia.trail and len(table.value) > 0 else ""
+        )
         cur += (
             f"{table.trivia.indent}"
             f"{open_}"
@@ -798,6 +801,7 @@ class Container(_CustomDict):  # type: ignore[type-arg]
             f"{table.trivia.comment_ws}"
             f"{decode(table.trivia.comment)}"
             f"{table.trivia.trail}"
+            f"{newline_in_table_trivia}"
         )
 
         for path, aot in _header_less_aots(table.value.body):
